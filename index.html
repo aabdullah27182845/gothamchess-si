@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Evil GothamChess SI (fan parody)</title>
+<meta name="description" content="A nice, normal game of chess. Fan-made parody of the Evil GothamChess meme. Not Levy Rozman, not affiliated with him.">
+<meta name="theme-color" content="#8fd0a2">
+<link rel="canonical" href="https://gothamchess.si/">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:title" content="A nice, normal game of chess.">
+<meta property="og:description" content="Nothing happens after move two. (Unofficial fan parody.)">
+<meta property="og:image" content="https://gothamchess.si/og.jpg">
+<meta property="og:url" content="https://gothamchess.si/">
+<meta name="twitter:card" content="summary_large_image">
+<script type="module" src="/src/main.js"></script>
+</head>
+<body class="game">
+<canvas id="board" aria-label="Chess board in 3D. You can also type your moves in the scoresheet."></canvas>
+<header class="top">
+  <a class="mark" href="/">gothamchess<b>.si</b></a>
+  <nav aria-label="Pages"><a href="/takeover/">Takeover</a><a href="/system-card/">System card</a><a href="/handover/">Levy, it’s yours</a></nav>
+</header>
+<main>
+  <div class="talk">
+    <h1 id="headline">A nice, normal game of chess.</h1>
+    <p id="say" aria-hidden="true"></p>
+    <p id="live" class="sr" aria-live="polite"></p>
+    <section id="end" hidden aria-label="Result">
+      <dl>
+        <div><dt>Moves you made</dt><dd id="stat-moves">0</dd></div>
+        <div><dt>Pieces it lasered</dt><dd id="stat-zap">0</dd></div>
+        <div><dt>Legal moves it made</dt><dd id="stat-legal">0</dd></div>
+      </dl>
+      <div class="acts"><button id="again" class="btn hot">Lose again</button><button id="share" class="btn">Share your loss</button><a class="btn" href="/takeover/">See who’s next</a></div>
+    </section>
+  </div>
+  <aside class="sheet" aria-label="Scoresheet">
+    <div class="sheet-head"><span>You</span><span>Bot</span></div>
+    <ol id="moves"></ol>
+    <form id="move-form"><label for="move">Your move</label><input id="move" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="e4" maxlength="8"><button class="btn small">Play</button></form>
+    <p id="hint" role="status"></p>
+    <div class="sheet-foot"><button id="resign" class="link">Resign</button><button id="sound" class="link" aria-pressed="true">Sound on</button></div>
+  </aside>
+</main>
+<p id="reel-start" hidden>Tap to roll</p>
+<footer class="legal">Unofficial fan parody. Not Levy Rozman, GothamChess or Chess.com.</footer>
+<noscript><p class="nojs">The board needs JavaScript. The takeover does not need your permission.</p></noscript>
+</body>
+</html>
