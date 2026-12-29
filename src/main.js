@@ -1,7 +1,7 @@
 import './styles.css';
 import { Chess } from 'chess.js';
 import { createScene } from './scene.js';
-import { sfx, unlock, startDrone, stopDrone, isMuted, setMuted } from './audio.js';
+import { sfx, unlock, startDrone, stopDrone, isMuted, setMuted, voice, hush, preloadVoice } from './audio.js';
 
 const $ = (s) => document.querySelector(s);
 const root = document.documentElement;
@@ -72,25 +72,25 @@ async function niceReply() {
   await scene.move(m.from, m.to, { captured: m.isCapture() ? m.to : null }); sfx.place();
   writeRow('b', m.san);
   say(NICE_LINES.first);
+  const ms = voice('nice'); if (reel) await scene.wait(ms - 700);
 }
 
 /* ---------- the other part ---------- */
 const NAMES = { p: 'pawn', n: 'horse', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
-// It says its lines out loud, in whatever robot voice the device has.
-function speak(text) { say(text, { slow: true }); sfx.speak(text); }
+// Shows a line and says it. Resolves once it has been said, or after `min` ms if that is longer.
+function speak(id, text, min = 0) { say(text, { slow: true }); return scene.wait(Math.max(min, voice(id))); }
 
 async function turnEvil() {
   phase = 'turning';
-  say('Great move! Great move! Great move! Great mo', { slow: true });
-  await scene.wait(1700);
+  await speak('stuck', 'Great move! Great move! Great move! Great mo', 1700);
   sfx.powerDown();
   const show = scene.transform();
   await scene.wait(reduced ? 60 : 1240);
   phase = 'evil'; root.classList.add('evil'); el.say.textContent = ''; clearInterval(sayTimer);
   document.querySelector('meta[name=theme-color]').content = '#000000';
   headline('');
-  await scene.wait(450); headline('Where is the rook'); startDrone(); sfx.speak('Where is the rook');
-  await show;
+  await scene.wait(450); headline('Where is the rook'); startDrone(); const said = scene.wait(voice('where'));
+  await show; await said;
   await scene.wait(500);
 }
 
@@ -100,21 +100,19 @@ const TURNS = [
     const t = last && chess.get(last)?.color === 'w' && chess.get(last).type !== 'k' ? last : (chess.findPiece({ type: 'q', color: 'w' })[0] || whites().find((p) => p.type !== 'k')?.square);
     if (!t) return;
     const name = NAMES[chess.get(t).type];
-    speak('Good move. I want it.');
-    await scene.wait(1700);
+    await speak('want', 'Good move. I want it.', 1700);
     await zap([t]); writeRow('b', `laser ×${t}`);
-    headline(`The ${name} is with me`); speak(`Do not ask about the ${name}.`);
+    headline(`The ${name} is with me`); await speak(`ask-${name}`, `Do not ask about the ${name}.`);
   },
   async () => {
     const pawns = whites().filter((p) => p.type === 'p').map((p) => p.square).sort();
     if (!pawns.length) return;
-    speak('So many little pawns. They are too loud.');
-    await scene.wait(2000);
+    await speak('pawns', 'So many little pawns. They are too loud.', 2000);
     await zap(pawns, { each: 230 }); writeRow('b', `laser ×${pawns.length} pawns`);
-    headline('The pawns are quiet'); speak('Now we can hear the rook.');
+    headline('The pawns are quiet'); await speak('hear', 'Now we can hear the rook.');
   },
   async () => {
-    speak('I was missing a rook. I looked everywhere.'); await scene.wait(2200);
+    await speak('missing', 'I was missing a rook. I looked everywhere.', 2200);
     const free = ALL.filter((s) => !chess.get(s)).sort(() => Math.random() - 0.5), spots = [];
     for (const s of free) {
       if (spots.length >= 7) break;
@@ -123,26 +121,25 @@ const TURNS = [
     }
     headline('ROOK'); root.classList.add('rooks');
     let words = '';
-    await Promise.all(spots.map((s, i) => scene.drop(s, i * 210, () => { sfx.thud(); if (i % 2 === 0) sfx.speak('rook', 1); words += 'rook '; clearInterval(sayTimer); el.say.textContent = words; })));
+    await Promise.all(spots.map((s, i) => scene.drop(s, i * 210, () => { sfx.thud(); voice(`rook-${i + 1}`, { over: true, gain: 0.8 }); words += 'rook '; clearInterval(sayTimer); el.say.textContent = words; })));
     el.live.textContent = `${spots.length} more rooks land on the board.`;
     writeRow('b', 'ROOK '.repeat(spots.length).trim());
-    await scene.wait(900); root.classList.remove('rooks');
-    headline('I found the rook'); speak('Touch one. I will know which.');
+    await scene.wait(Math.max(900, voice('rook-big', { over: true }))); root.classList.remove('rooks');
+    headline('I found the rook'); await speak('touch', 'Touch one. I will know which.');
   },
   async () => {
     const rest = whites().filter((p) => p.type !== 'k').map((p) => p.square);
     if (!rest.length) return;
-    speak('I swear it was only six bishops.'); await scene.wait(2000);
+    await speak('bishops', 'I swear it was only six bishops.', 2000);
     await zap(rest, { each: 300 }); writeRow('b', 'laser ×everything');
-    headline('You still have a king'); speak('Move him. I like to watch him choose.');
+    headline('You still have a king'); await speak('choose', 'Move him. I like to watch him choose.');
   },
 ];
 
 async function finale() {
   phase = 'over';
   const k = chess.findPiece({ type: 'k', color: 'w' })[0];
-  headline('Checkmate, probably'); speak('Good game. I will do this to everyone.');
-  await scene.wait(2300);
+  headline('Checkmate, probably'); await speak('everyone', 'Good game. I will do this to everyone.', 2300);
   await zap([k]); sfx.boom();
   await scene.finale();
   writeRow('b', 'laser ×king. 0–1');
@@ -162,12 +159,11 @@ function kingCanMove() {
 async function evilMoves() {
   const cheeky = checkersToRemove();
   if (cheeky.length) {
-    speak('You checked me. That is illegal now.');
-    await scene.wait(1900); await zap(cheeky); writeRow('b', `laser ×${cheeky.join(', ')}`);
+    await speak('check', 'You checked me. That is illegal now.', 1900); await zap(cheeky); writeRow('b', `laser ×${cheeky.join(', ')}`);
   }
   whiteToMove();
   if (evilTurn >= TURNS.length) return finale();
-  if (castled) { castled = false; headline('Coward'); speak('You hid him in the corner. I can see the corner.'); await scene.wait(2600); }
+  if (castled) { castled = false; headline('Coward'); await speak('corner', 'You hid him in the corner. I can see the corner.', 2600); }
   scene.closer();
   await TURNS[evilTurn++]();
   whiteToMove();
@@ -227,16 +223,15 @@ el.form.addEventListener('submit', (e) => {
 el.resign.addEventListener('click', async () => {
   unlock(); if (busy || phase === 'over') return; busy = true; const g = game;
   select(null); last = null; writeRow('w', 'resigns');
-  if (phase === 'nice') await turnEvil();
-  headline('Resignation declined'); speak('No. Sit down.');
-  await scene.wait(1500); await evilMoves();
+  if (phase === 'nice') { await scene.wait(600); await turnEvil(); } // a beat, so the voice is decoded if this was the first click
+  headline('Resignation declined'); await speak('no', 'No. Sit down.', 1500); await evilMoves();
   if (g === game) busy = false; controls();
 });
 function reset() {
   game++; chess = new Chess(); phase = 'nice'; busy = false; sel = last = null; playerMoves = evilTurn = zapped = played = 0; rows = [];
-  castled = false; window.speechSynthesis?.cancel(); root.classList.remove('evil', 'ended', 'rooks'); el.end.hidden = true; el.sheet.replaceChildren(); el.hint.textContent = '';
+  castled = false; hush(); root.classList.remove('evil', 'ended', 'rooks'); el.end.hidden = true; el.sheet.replaceChildren(); el.hint.textContent = '';
   document.querySelector('meta[name=theme-color]').content = '#8fd0a2';
-  stopDrone(); headline('A nice, normal game of chess.'); say(NICE_LINES.idle); scene.reset(chess.board()); controls();
+  stopDrone(); headline('A nice, normal game of chess.'); say(NICE_LINES.idle); voice('hi'); scene.reset(chess.board()); controls();
 }
 $('#again').addEventListener('click', () => { unlock(); reset(); canvas.focus?.(); });
 $('#share').addEventListener('click', async (e) => {
@@ -251,7 +246,7 @@ paintSound();
 /* ---------- go ---------- */
 try {
   scene = createScene(canvas, { reduced, reel });
-  scene.start(); reset();
+  scene.start(); reset(); preloadVoice();
 } catch (err) {
   console.error(err); root.classList.add('no-webgl');
   headline('It lasered your graphics card'); el.say.textContent = 'This page needs WebGL. Try another browser, or read the plan instead.';
@@ -262,11 +257,11 @@ if (reel && scene) {
   const line = ['e4', 'Nf3', 'Bc4', 'O-O', 'd4', 'Nc3'];
   const go = async () => {
     unlock(); removeEventListener('pointerdown', go); removeEventListener('keydown', go); $('#reel-start').hidden = true;
-    await scene.wait(900);
+    await scene.wait(500); await scene.wait(Math.max(400, voice('hi')));
     while (phase !== 'over') {
       const all = chess.moves({ verbose: true });
       const m = line.map((s) => all.find((x) => x.san === s)).find(Boolean) || all.find((x) => x.piece !== 'k') || all[0];
-      select(m.from); await scene.wait(480); await play(m); await scene.wait(phase === 'nice' ? 900 : 1300);
+      select(m.from); await scene.wait(480); await play(m); await scene.wait(phase === 'nice' ? 500 : 450);
     }
   };
   $('#reel-start').hidden = false;
